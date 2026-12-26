@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codefossil"
+version = "0.1.0"
+description = "Excavate code through computing history: modern language -> C -> B -> x86-64 assembly -> machine code -> punch cards -> Morse"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "manwcismo" }]
+keywords = ["punch-card", "morse", "transpiler", "retrocomputing", "education"]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Education",
+    "Topic :: Software Development :: Code Generators",
+]
+dependencies = []
+
+[project.scripts]
+codefossil = "codefossil.cli:main"
+
+[tool.setuptools]
+packages = ["codefossil", "codefossil._langbridge"]

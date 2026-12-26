@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodeFossil 代码化石 — 把代码挖回电报时代</title>
+<meta name="description" content="拖入或粘贴代码，沿时间地层一路挖下去：现代语言 → C → B 语言 → x86-64 汇编 → 机器码 → Hollerith 打孔卡片 → 摩尔斯电报码。全部在浏览器里运行。">
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2128; --border:#30363d;
+    --text:#e6edf3; --muted:#8b949e; --accent:#d29922; --accent2:#3fb950;
+    --warn-bg:#2d2008; --warn-border:#9e6a03; --warn-text:#e3b341;
+    --err-bg:#2d0f0f; --err-border:#8e2f2f; --err-text:#ff9c94;
+    --radius:12px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",
+      "Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    line-height:1.55; min-height:100vh;
+  }
+  a{color:var(--accent); text-decoration:none}
+  a:hover{text-decoration:underline}
+  header,main,footer{max-width:1080px;margin:0 auto;padding-left:20px;padding-right:20px}
+  header{padding-top:28px;padding-bottom:6px}
+  h1{margin:0;font-size:30px;letter-spacing:.2px}
+  h1 .fossil{color:var(--accent)}
+  .tagline{color:var(--muted);margin:8px 0 0;font-size:15px;max-width:820px}
+  .strata-line{margin:14px 0 0;font-size:13.5px;color:var(--muted);
+    display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .strata-line b{color:var(--text);font-weight:600;background:var(--panel);
+    border:1px solid var(--border);border-radius:999px;padding:2px 10px}
+  .badges{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+  .badge{font-size:12px;color:var(--muted);border:1px solid var(--border);
+    border-radius:999px;padding:2px 10px;background:var(--panel)}
+  main{padding-top:16px;padding-bottom:40px}
+  .status{display:flex;align-items:center;gap:10px;background:var(--panel);
+    border:1px solid var(--border);border-radius:var(--radius);
+    padding:10px 14px;font-size:14px;color:var(--muted);margin-bottom:14px}
+  .status.ready{color:var(--accent2)}
+  .status.error{color:var(--err-text)}
+  .spinner{width:16px;height:16px;flex:none;border-radius:50%;
+    border:2px solid var(--border);border-top-color:var(--accent);
+    animation:spin .8s linear infinite}
+  .status.ready .spinner,.status.error .spinner{display:none}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .controls{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:14px}
+  .field{display:flex;flex-direction:column;gap:5px}
+  .field label{font-size:12px;color:var(--muted)}
+  select,button{font:inherit;font-size:14px;color:var(--text);
+    background:var(--panel2);border:1px solid var(--border);
+    border-radius:8px;padding:8px 12px;cursor:pointer}
+  select:focus,button:focus-visible,textarea:focus{
+    outline:2px solid var(--accent);outline-offset:1px}
+  button:hover:not(:disabled){border-color:var(--accent)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{background:var(--accent);border-color:var(--accent);
+    color:#1a1205;font-weight:700;padding:8px 22px}
+  button.primary:hover:not(:disabled){filter:brightness(1.12)}
+  .spacer{flex:1}
+  .pane{background:var(--panel);border:1px solid var(--border);
+    border-radius:var(--radius);overflow:hidden}
+  .pane-head{display:flex;align-items:center;gap:8px;padding:9px 14px;
+    border-bottom:1px solid var(--border);font-size:13px;color:var(--muted);
+    flex-wrap:wrap}
+  .pane-head .title{color:var(--text);font-weight:600}
+  .pane-head button{padding:4px 10px;font-size:12.5px}
+  textarea{width:100%;min-height:220px;resize:vertical;border:0;display:block;
+    background:transparent;color:var(--text);padding:14px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,
+      "Liberation Mono",monospace;
+    font-size:13.5px;line-height:1.6;tab-size:4}
+  textarea::placeholder{color:#57606a}
+  #layers{margin-top:22px;display:flex;flex-direction:column;gap:0}
+  .layer{position:relative;background:var(--panel);border:1px solid var(--border);
+    border-left:6px solid var(--accent);border-radius:var(--radius);
+    padding:14px 16px;margin-bottom:14px}
+  .layer:nth-child(1){border-left-color:#58a6ff}
+  .layer:nth-child(2){border-left-color:#3fb950}
+  .layer:nth-child(3){border-left-color:#a371f7}
+  .layer:nth-child(4){border-left-color:#f778ba}
+  .layer:nth-child(5){border-left-color:#ff7b72}
+  .layer:nth-child(6){border-left-color:#e3b341}
+  .layer:nth-child(7){border-left-color:#d29922}
+  .layer-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .era{font-size:12px;font-weight:700;color:#1a1205;background:var(--accent);
+    border-radius:999px;padding:2px 10px;white-space:nowrap}
+  .layer-title{font-size:17px;font-weight:700}
+  .layer-en{color:var(--muted);font-size:13px}
+  .depth{color:var(--muted);font-size:12px}
+  .layer-head button{padding:4px 10px;font-size:12.5px}
+  .layer pre{margin:12px 0 0;background:#0a0e14;border:1px solid var(--border);
+    border-radius:8px;padding:12px 14px;overflow:auto;max-height:420px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:12.5px;line-height:1.55;white-space:pre}
+  .layer pre.wrap{white-space:pre-wrap;word-break:break-all}
+  .msg{border-radius:8px;padding:9px 13px;font-size:13.5px;margin-top:10px;
+    white-space:pre-wrap;word-break:break-word}
+  .msg.warn{background:var(--warn-bg);border:1px solid var(--warn-border);
+    color:var(--warn-text)}
+  .msg.error{background:var(--err-bg);border:1px solid var(--err-border);
+    color:var(--err-text)}
+  .cards{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+  .cards figure{margin:0}
+  .cards canvas{width:100%;height:auto;display:block;border-radius:6px}
+  .cards figcaption{color:var(--muted);font-size:12.5px;margin-top:4px;
+    font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+  details{margin-top:10px}
+  summary{cursor:pointer;color:var(--muted);font-size:13px}
+  .morse-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+  .morse-tools .progress{color:var(--muted);font-size:13px}
+  footer{padding-bottom:36px;color:var(--muted);font-size:13px}
+  #drop-overlay{position:fixed;inset:0;background:rgba(13,17,23,.88);z-index:50;
+    display:none;align-items:center;justify-content:center;
+    border:3px dashed var(--accent);margin:12px;border-radius:16px;
+    font-size:22px;font-weight:600;pointer-events:none;text-align:center;padding:20px}
+  #drop-overlay.show{display:flex}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);
+    background:var(--panel2);border:1px solid var(--border);color:var(--text);
+    padding:9px 18px;border-radius:999px;font-size:14px;opacity:0;
+    transition:opacity .2s,transform .2s;pointer-events:none;z-index:60}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  @media (max-width:720px){
+    textarea{min-height:180px}
+    .field{flex:1 1 150px}
+    select{width:100%}
+    h1{font-size:25px}
+    header,main,footer{padding-left:14px;padding-right:14px}
+    .layer{padding:12px}
+    .layer pre{max-height:320px;font-size:11.5px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Code<span class="fossil">Fossil</span> 代码化石</h1>
+  <p class="tagline">把一段代码当化石一样往下挖：从现代语言一路挖回电报时代。
+    拖入文件或粘贴代码，逐层查看它在每个年代的样子。转换全部在你的浏览器里完成，
+    代码不会上传到任何服务器。</p>
+  <div class="strata-line" aria-label="地层顺序">
+    <b>现代语言</b> → <b>C · 1972</b> → <b>B 语言 · 1969</b> →
+    <b>x86-64 汇编</b> → <b>机器码</b> → <b>打孔卡片 · 1890</b> →
+    <b>摩尔斯电报码 · 1844</b>
+  </div>
+  <div class="badges">
+    <span class="badge">7 个地层</span>
+    <span class="badge">浏览器内运行 · 无需安装</span>
+    <span class="badge">打孔卡片可视化</span>
+    <span class="badge">摩尔斯可播放</span>
+    <span class="badge">MIT 许可</span>
+  </div>
+</header>
+
+<main>
+  <div class="status" id="status" role="status">
+    <span class="spinner" aria-hidden="true"></span>
+    <span id="status-text">正在加载 Python 运行时（Pyodide，首次约需下载几 MB，请稍候）…</span>
+  </div>
+
+  <div class="controls">
+    <div class="field">
+      <label for="src-lang">源语言</label>
+      <select id="src-lang"></select>
+    </div>
+    <button class="primary" id="excavate" type="button" disabled>⛏ 开始挖掘</button>
+    <span class="spacer"></span>
+    <button type="button" data-example="python">示例：Python</button>
+    <button type="button" data-example="c">示例：C</button>
+    <button type="button" data-example="javascript">示例：JavaScript</button>
+    <button id="open-file" type="button">打开文件…</button>
+    <input type="file" id="file-input" hidden>
+  </div>
+
+  <section class="pane">
+    <div class="pane-head">
+      <span class="title">输入</span>
+      <span id="src-name">把文件拖到页面任意位置，或直接粘贴代码（Ctrl+Enter 挖掘）</span>
+      <span class="spacer"></span>
+      <button id="download-all" type="button" disabled>下载全部地层</button>
+      <button id="clear" type="button">清空</button>
+    </div>
+    <textarea id="input" spellcheck="false"
+      placeholder="// 在这里粘贴代码，或把源文件拖进来&#10;// 支持 .c .cpp .py .js .ts .java .cs .go .rs .php .rb .kt .swift .dart .scala .lua .pl .r .jl .hs .b .asm .bin 等扩展名自动识别"></textarea>
+  </section>
+
+  <div id="layers" aria-live="polite"></div>
+</main>
+
+<footer>
+  <p>定位是教学代码 / 小型脚本子集（变量、条件、循环、函数、递归、打印、数组等）：
+  类与面向对象、指针、异常、模块系统等不在范围内，挖不动的地层会显示警告而不是崩溃。
+  C / B / 汇编 / 机器码各层由同一套中间表示生成（转换核心来自同作者的 LangBridge）；
+  打孔卡片与摩尔斯编码的是机器码的十六进制文本，所以能原样解码回去。
+  B 语言（1969）其实是 C（1972）的前身，地层顺序按“离现代的远近”排。
+  机器码是原始 x86-64 字节，不是 ELF 可执行文件。</p>
+</footer>
+
+<div id="drop-overlay">松开鼠标，载入文件并自动识别语言</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+<script>
+"use strict";
+
+/* 源语言与 codefossil/_langbridge/converter.py 的 LANGUAGES 一致 */
+const LANGS = [
+  ["c", "C"], ["cpp", "C++"], ["python", "Python"],
+  ["javascript", "JavaScript"], ["typescript", "TypeScript"],
+  ["java", "Java"], ["csharp", "C#"], ["go", "Go"], ["rust", "Rust"],
+  ["php", "PHP"], ["ruby", "Ruby"], ["kotlin", "Kotlin"],
+  ["swift", "Swift"], ["dart", "Dart"], ["scala", "Scala"],
+  ["lua", "Lua"], ["perl", "Perl"], ["r", "R"], ["julia", "Julia"],
+  ["haskell", "Haskell"], ["b", "B 语言"],
+  ["asm", "x86-64 汇编 (NASM)"], ["binary", "机器码 (binary)"]
+];
+const EXTENSIONS = {
+  ".c": "c", ".h": "c", ".cpp": "cpp", ".cc": "cpp", ".cxx": "cpp",
+  ".hpp": "cpp", ".py": "python", ".js": "javascript", ".mjs": "javascript",
+  ".ts": "typescript", ".java": "java", ".cs": "csharp", ".go": "go",
+  ".rs": "rust", ".php": "php", ".rb": "ruby", ".kt": "kotlin",
+  ".kts": "kotlin", ".swift": "swift", ".dart": "dart",
+  ".scala": "scala", ".sc": "scala", ".lua": "lua", ".pl": "perl",
+  ".pm": "perl", ".r": "r", ".jl": "julia", ".hs": "haskell",
+  ".lhs": "haskell", ".b": "b", ".asm": "asm", ".s": "asm",
+  ".bin": "binary"
+};
+/* docs/codefossil/ 下随页面发布的包文件（与仓库 codefossil/ 同步，
+   由 scripts/sync_docs.py 生成，tests/test_docs_sync.py 校验） */
+const PACKAGE_FILES = [
+  "codefossil/__init__.py",
+  "codefossil/__main__.py",
+  "codefossil/cli.py",
+  "codefossil/fossil.py",
+  "codefossil/morse.py",
+  "codefossil/punchcard.py",
+  "codefossil/_langbridge/__init__.py",
+  "codefossil/_langbridge/asm.py",
+  "codefossil/_langbridge/clike.py",
+  "codefossil/_langbridge/converter.py",
+  "codefossil/_langbridge/generate.py",
+  "codefossil/_langbridge/generate_more.py",
+  "codefossil/_langbridge/generate_script.py",
+  "codefossil/_langbridge/ir.py",
+  "codefossil/_langbridge/pyfront.py",
+  "codefossil/_langbridge/rubyfront.py",
+  "codefossil/_langbridge/scriptfront.py"
+];
+const MAX_CARDS_RENDERED = 24;
+
+const EXAMPLES = {
+  python: String.raw`# Grade report demo
+def grade(score):
+    if score >= 90:
+        return "A"
+    elif score >= 60:
+        return "B"
+    else:
+        return "C"
+
+
+total = 0
+for i in range(1, 11):
+    total += i
+
+print(total)
+print(grade(85))
+print("even" if total % 2 == 0 else "odd")
+`,
+  c: String.raw`#include <stdio.h>
+
+// Recursive Fibonacci numbers
+int fib(int n) {
+    if (n < 2) {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+int main(void) {
+    int total = 0;
+    for (int i = 0; i < 10; i++) {
+        total += fib(i);
+        printf("%d\n", fib(i));
+    }
+    printf("total=%d\n", total);
+    return 0;
+}
+`,
+  javascript: String.raw`// Sum 1..10
+let total = 0;
+for (let i = 1; i <= 10; i++) {
+  total += i;
+}
+console.log(total);
+`
+};
+
+const $ = (id) => document.getElementById(id);
+const srcLang = $("src-lang"), input = $("input");
+const excavateBtn = $("excavate"), downloadAllBtn = $("download-all");
+const statusBox = $("status"), statusText = $("status-text");
+const layersBox = $("layers");
+
+for (const [id, label] of LANGS) srcLang.add(new Option(label, id));
+srcLang.value = "python";
+
+let pyodide = null;
+let cfExcavate = null;
+let lastResult = null;
+let toastTimer = null;
+
+function toast(text) {
+  const el = $("toast");
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+}
+
+function setStatus(kind, text) {
+  statusBox.className = "status" + (kind ? " " + kind : "");
+  statusText.textContent = text;
+}
+
+async function initPyodide() {
+  try {
+    setStatus("", "正在加载 Python 运行时（Pyodide，首次约需下载几 MB，请稍候）…");
+    pyodide = await loadPyodide({
+      indexURL: "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/"
+    });
+    setStatus("", "运行时已就绪，正在载入 CodeFossil 挖掘机…");
+    pyodide.FS.mkdir("/codefossil");
+    pyodide.FS.mkdir("/codefossil/_langbridge");
+    await Promise.all(PACKAGE_FILES.map(async (name) => {
+      const resp = await fetch(name);
+      if (!resp.ok) throw new Error("无法载入 " + name +
+        "（HTTP " + resp.status + "）");
+      pyodide.FS.writeFile("/" + name, await resp.text());
+    }));
+    pyodide.runPython([
+      "import sys, json",
+      "sys.path.insert(0, '/')",
+      "from codefossil import excavate as _excavate",
+      "def cf_excavate(source, src):",
+      "    try:",
+      "        return json.dumps(_excavate(source, src).to_dict())",
+      "    except Exception as e:",
+      "        return json.dumps({'error': type(e).__name__ + ': ' + str(e)})"
+    ].join("\n"));
+    cfExcavate = pyodide.globals.get("cf_excavate");
+    excavateBtn.disabled = false;
+    setStatus("ready", "✓ 挖掘机已就绪 —— 全部在浏览器本地运行，代码不上传。");
+    if (!input.value.trim()) fillExample("python");
+    else doExcavate();
+  } catch (err) {
+    console.error(err);
+    setStatus("error", "加载失败：" + (err && err.message ? err.message : err) +
+      "。请检查网络后刷新页面重试。");
+  }
+}
+
+/* ---------- 打孔卡片 Canvas 渲染（Hollerith 80 列 × 12 行） ---------- */
+function drawCard(canvas, card, index, total) {
+  const W = 1600, H = 520;
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  const rows = card.rows;              // [12, 11, 0, 1, ..., 9]
+  const cols = card.columns;           // 每列打了孔的行下标数组
+  const left = 92, right = 36, top = 64, bottom = 58;
+  const colW = (W - left - right) / 80;
+  const rowH = (H - top - bottom) / rows.length;
+
+  /* 卡片本体：米黄色纸 + 左上角斜切（真实卡片的防呆角） */
+  ctx.beginPath();
+  ctx.moveTo(56, 8);
+  ctx.lineTo(W - 8, 8);
+  ctx.lineTo(W - 8, H - 8);
+  ctx.lineTo(8, H - 8);
+  ctx.lineTo(8, 56);
+  ctx.closePath();
+  ctx.fillStyle = "#e9dcbc";
+  ctx.fill();
+  ctx.strokeStyle = "#b8a678";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = "#6b5d3f";
+  ctx.font = "600 25px ui-monospace, Menlo, Consolas, monospace";
+  ctx.textAlign = "left";
+  ctx.fillText("CODEFOSSIL · CARD " + (index + 1) + " / " + total, left, 42);
+
+  /* 列号（每 10 列标一个）与行号 */
+  ctx.font = "19px ui-monospace, Menlo, Consolas, monospace";
+  ctx.textAlign = "center";
+  for (let c = 0; c < 80; c += 10) {
+    ctx.fillText(String(c + 1), left + colW * (c + 0.5), top - 10);
+  }
+  ctx.textAlign = "right";
+  rows.forEach((label, r) => {
+    ctx.fillText(String(label), left - 16, top + rowH * (r + 0.5) + 7);
+  });
+
+  /* 未打孔位置的浅色点阵 */
+  ctx.fillStyle = "rgba(107,93,63,.28)";
+  for (let c = 0; c < cols.length; c++) {
+    for (let r = 0; r < rows.length; r++) {
+      ctx.beginPath();
+      ctx.arc(left + colW * (c + 0.5), top + rowH * (r + 0.5), 2.6, 0, 7);
+      ctx.fill();
+    }
+  }
+  /* 孔：深色圆角矩形（IBM 卡片的孔是矩形的） */
+  ctx.fillStyle = "#241c0e";
+  const holeW = colW * 0.58, holeH = rowH * 0.62;
+  cols.forEach((punched, c) => {
+    for (const r of punched) {
+      const x = left + colW * (c + 0.5) - holeW / 2;
+      const y = top + rowH * (r + 0.5) - holeH / 2;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, holeW, holeH, 3);
+      else ctx.rect(x, y, holeW, holeH);
+      ctx.fill();
+    }
+  });
+
+  /* 卡片底部印着本卡的十六进制文本 */
+  ctx.fillStyle = "#6b5d3f";
+  ctx.font = "20px ui-monospace, Menlo, Consolas, monospace";
+  ctx.textAlign = "left";
+  ctx.fillText(card.text, left, H - 22);
+}
+
+/* ---------- 摩尔斯播放（WebAudio） ---------- */
+let audioCtx = null;
+let morseToken = 0;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function beep(durationMs) {
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  const now = audioCtx.currentTime;
+  const dur = durationMs / 1000;
+  osc.type = "sine";
+  osc.frequency.value = 620;
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.22, now + 0.008);
+  gain.gain.setValueAtTime(0.22, now + Math.max(0.01, dur - 0.01));
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + dur + 0.02);
+}
+
+async function playMorse(morse, unitMs, progressEl, playBtn, stopBtn) {
+  const token = ++morseToken;
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  await audioCtx.resume();
+  playBtn.disabled = true;
+  stopBtn.disabled = false;
+  const letters = morse.trim().split(/\s+/).filter(Boolean);
+  try {
+    for (let i = 0; i < letters.length; i++) {
+      if (token !== morseToken) return;
+      progressEl.textContent = "播放中 " + (i + 1) + " / " + letters.length +
+        "（" + letters[i] + "）";
+      if (letters[i] === "/") {
+        await sleep(unitMs * 4);       // 词间隔（补足到 7 个单位）
+        continue;
+      }
+      for (const symbol of letters[i]) {
+        if (token !== morseToken) return;
+        const dur = symbol === "-" ? unitMs * 3 : unitMs;
+        beep(dur);
+        await sleep(dur + unitMs);     // 符号间隔 1 个单位
+      }
+      await sleep(unitMs * 2);         // 字母间隔补足到 3 个单位
+    }
+    if (token === morseToken) progressEl.textContent = "播放完毕 ✓";
+  } finally {
+    if (token === morseToken) {
+      playBtn.disabled = false;
+      stopBtn.disabled = true;
+    }
+  }
+}
+
+function stopMorse(progressEl, playBtn, stopBtn) {
+  morseToken++;
+  progressEl.textContent = "已停止";
+  playBtn.disabled = false;
+  stopBtn.disabled = true;
+}
+
+/* ---------- 地层渲染 ---------- */
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+async function copyText(text, what) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (err) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+  }
+  toast("已复制" + what);
+}
+
+function renderLayers(result) {
+  layersBox.innerHTML = "";
+  result.layers.forEach((layer, index) => {
+    const section = el("section", "layer");
+    const head = el("div", "layer-head");
+    head.appendChild(el("span", "era", layer.era));
+    head.appendChild(el("span", "layer-title", layer.title_zh));
+    head.appendChild(el("span", "layer-en", layer.title_en));
+    head.appendChild(el("span", "depth",
+      "地层 " + (index + 1) + " / " + result.layers.length));
+    head.appendChild(el("span", "spacer"));
+    if (!layer.error && layer.content) {
+      const copyBtn = el("button", "", "复制本层");
+      copyBtn.type = "button";
+      copyBtn.addEventListener("click",
+        () => copyText(layer.content, "「" + layer.title_zh + "」"));
+      head.appendChild(copyBtn);
+    }
+    section.appendChild(head);
+
+    for (const warning of layer.warnings || []) {
+      section.appendChild(el("div", "msg warn", "⚠ " + warning));
+    }
+    if (layer.error) {
+      section.appendChild(el("div", "msg error",
+        "⚠ 这一层挖不动：" + layer.error + "（其余地层不受影响）"));
+      layersBox.appendChild(section);
+      return;
+    }
+
+    if (layer.id === "punchcard" && layer.data && layer.data.cards) {
+      const cards = layer.data.cards;
+      const box = el("div", "cards");
+      const shown = Math.min(cards.length, MAX_CARDS_RENDERED);
+      for (let i = 0; i < shown; i++) {
+        const figure = document.createElement("figure");
+        const canvas = document.createElement("canvas");
+        canvas.setAttribute("role", "img");
+        canvas.setAttribute("aria-label",
+          "打孔卡片 " + (i + 1) + "，内容 " + cards[i].text);
+        figure.appendChild(canvas);
+        figure.appendChild(el("figcaption",
+          "卡 " + (i + 1) + "：" + cards[i].text));
+        box.appendChild(figure);
+        drawCard(canvas, cards[i], i, cards.length);
+      }
+      section.appendChild(box);
+      if (cards.length > shown) {
+        section.appendChild(el("div", "msg warn",
+          "共 " + cards.length + " 张卡，页面只渲染前 " + shown +
+          " 张；完整内容见下方文本或用命令行 --layer punchcard 查看。"));
+      }
+      const details = document.createElement("details");
+      details.appendChild(el("summary", "", "查看打孔卡片文本版（点阵）"));
+      details.appendChild(el("pre", "", layer.content));
+      section.appendChild(details);
+    } else {
+      const pre = el("pre",
+        layer.id === "morse" || layer.id === "machine" ? "wrap" : "",
+        layer.content);
+      section.appendChild(pre);
+    }
+
+    if (layer.id === "morse") {
+      const tools = el("div", "morse-tools");
+      const playBtn = el("button", "", "▶ 播放电报声");
+      playBtn.type = "button";
+      const stopBtn = el("button", "", "■ 停止");
+      stopBtn.type = "button";
+      stopBtn.disabled = true;
+      const speed = document.createElement("select");
+      speed.setAttribute("aria-label", "播放速度");
+      speed.add(new Option("慢速", "130"));
+      speed.add(new Option("正常", "80"));
+      speed.add(new Option("快速", "45"));
+      speed.value = "80";
+      const progress = el("span", "progress",
+        "整段机器码的电报声会很长，可随时停止");
+      playBtn.addEventListener("click", () =>
+        playMorse(layer.content, Number(speed.value), progress,
+                  playBtn, stopBtn));
+      stopBtn.addEventListener("click", () =>
+        stopMorse(progress, playBtn, stopBtn));
+      tools.append(playBtn, stopBtn, speed, progress);
+      section.appendChild(tools);
+    }
+
+    layersBox.appendChild(section);
+  });
+}
+
+function doExcavate() {
+  if (!cfExcavate) return;
+  const source = input.value;
+  if (!source.trim()) {
+    layersBox.innerHTML = "";
+    lastResult = null;
+    downloadAllBtn.disabled = true;
+    return;
+  }
+  let result;
+  try {
+    result = JSON.parse(cfExcavate(source, srcLang.value));
+  } catch (err) {
+    console.error(err);
+    toast("挖掘失败：" + (err && err.message ? err.message : err));
+    return;
+  }
+  if (result.error) {
+    toast("挖掘失败：" + result.error);
+    return;
+  }
+  lastResult = result;
+  downloadAllBtn.disabled = false;
+  renderLayers(result);
+  const okCount = result.layers.filter((l) => !l.error).length;
+  toast("挖掘完成：" + okCount + " / " + result.layers.length + " 层成功");
+}
+
+function fillExample(lang) {
+  input.value = EXAMPLES[lang];
+  srcLang.value = lang;
+  $("src-name").textContent = "示例：" + lang;
+  doExcavate();
+  if (!cfExcavate) toast("示例已填入，挖掘机加载完成后会自动挖掘");
+}
+
+function detectFromFilename(name) {
+  const dot = name.lastIndexOf(".");
+  if (dot < 0) return null;
+  return EXTENSIONS[name.slice(dot).toLowerCase()] || null;
+}
+
+function bytesToHexDump(bytes) {
+  const lines = [];
+  for (let off = 0; off < bytes.length; off += 16) {
+    const chunk = bytes.slice(off, off + 16);
+    const hex = Array.from(chunk,
+      (b) => b.toString(16).padStart(2, "0")).join(" ");
+    lines.push(off.toString(16).padStart(8, "0") + "  " + hex);
+  }
+  return lines.join("\n") + (lines.length ? "\n" : "");
+}
+
+async function loadFile(file) {
+  const detected = detectFromFilename(file.name);
+  if (detected) srcLang.value = detected;
+  if (detected === "binary" || /\.bin$/i.test(file.name)) {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    input.value = bytesToHexDump(buf);
+    srcLang.value = "binary";
+  } else {
+    input.value = await file.text();
+  }
+  $("src-name").textContent = file.name +
+    (detected ? "（已识别为 " +
+      LANGS.find(([id]) => id === srcLang.value)[1] + "）"
+      : "（扩展名未识别，请手动选源语言）");
+  doExcavate();
+  toast("已载入 " + file.name);
+}
+
+/* ---------- 事件 ---------- */
+excavateBtn.addEventListener("click", doExcavate);
+input.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") doExcavate();
+  if (e.key === "Tab") {
+    e.preventDefault();
+    const { selectionStart: s, selectionEnd: en } = input;
+    input.setRangeText("    ", s, en, "end");
+  }
+});
+input.addEventListener("paste", () => {
+  setTimeout(() => {
+    if (input.value.trim()) toast("已粘贴，点「开始挖掘」或按 Ctrl+Enter");
+  }, 0);
+});
+srcLang.addEventListener("change", () => {
+  if (input.value.trim()) doExcavate();
+});
+document.querySelectorAll("[data-example]").forEach((btn) => {
+  btn.addEventListener("click", () => fillExample(btn.dataset.example));
+});
+$("clear").addEventListener("click", () => {
+  input.value = "";
+  $("src-name").textContent = "把文件拖到页面任意位置，或直接粘贴代码（Ctrl+Enter 挖掘）";
+  doExcavate();
+  input.focus();
+});
+$("open-file").addEventListener("click", () => $("file-input").click());
+$("file-input").addEventListener("change", (e) => {
+  if (e.target.files.length) loadFile(e.target.files[0]);
+  e.target.value = "";
+});
+downloadAllBtn.addEventListener("click", () => {
+  if (!lastResult) return;
+  const text = lastResult.layers.map((layer) => {
+    const head = "=== [" + layer.era + "] " + layer.title_zh +
+      " / " + layer.title_en + " ===";
+    const warnings = (layer.warnings || [])
+      .map((w) => "warning: " + w).join("\n");
+    const body = layer.error
+      ? "⚠ this layer could not be excavated: " + layer.error
+      : layer.content.replace(/\n+$/, "");
+    return [head, warnings, body].filter(Boolean).join("\n");
+  }).join("\n\n") + "\n";
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "codefossil-layers.txt";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast("已下载 codefossil-layers.txt");
+});
+
+/* 全页拖放 */
+let dragDepth = 0;
+window.addEventListener("dragenter", (e) => {
+  e.preventDefault();
+  dragDepth++;
+  $("drop-overlay").classList.add("show");
+});
+window.addEventListener("dragleave", (e) => {
+  e.preventDefault();
+  if (--dragDepth <= 0) {
+    dragDepth = 0;
+    $("drop-overlay").classList.remove("show");
+  }
+});
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  $("drop-overlay").classList.remove("show");
+  const file = e.dataTransfer && e.dataTransfer.files[0];
+  if (file) loadFile(file);
+});
+
+initPyodide();
+</script>
+</body>
+</html>
