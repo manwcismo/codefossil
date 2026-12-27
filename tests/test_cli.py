@@ -98,6 +98,32 @@ class TestCli(unittest.TestCase):
             proc = run_cli(str(path), "--from", "python", "--layer", "c")
             self.assertEqual(proc.returncode, 0, proc.stderr)
 
+    def test_raw_bin_and_hex_files_are_binary_sources(self):
+        raw = bytes.fromhex("b805000000c3")  # mov eax,5; ret
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_path = Path(tmp) / "prog.bin"
+            bin_path.write_bytes(raw)
+            hex_path = Path(tmp) / "prog.hex"
+            hex_path.write_text("b8 05 00 00 00 c3\n", encoding="utf-8")
+            for path in (bin_path, hex_path):
+                proc = run_cli(str(path), "--layer", "c")
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertIn("printf", proc.stdout)
+
+    def test_stdin_binary_raw_bytes(self):
+        proc = subprocess.run(
+            [sys.executable, "-m", "codefossil", "-", "--from", "binary",
+             "--layer", "c"],
+            cwd=ROOT, input=bytes.fromhex("b805000000c3"),
+            capture_output=True, timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn(b"printf", proc.stdout)
+
+    def test_json_and_layer_conflict_is_an_error(self):
+        proc = run_cli("examples/grade.py", "--json", "--layer", "b")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("cannot be used together", proc.stderr)
+
     def test_version(self):
         proc = run_cli("--version")
         self.assertEqual(proc.returncode, 0)

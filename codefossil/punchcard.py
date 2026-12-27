@@ -102,6 +102,8 @@ def encode_punchcards(text: str) -> list:
     that must not fail should sanitise first (CodeFossil only ever
     punches hex digits, which are always supported).
     """
+    if not isinstance(text, str):
+        raise TypeError(f"text must be str, got {type(text).__name__}")
     upper = text.upper()
     columns = []
     for ch in upper:

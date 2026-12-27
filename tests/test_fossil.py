@@ -5,7 +5,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from codefossil import (LAYER_IDS, decode_morse, decode_punchcards,
-                        excavate, normalize_layer)
+                        encode_morse, encode_punchcards, excavate,
+                        normalize_layer)
 from codefossil.punchcard import PunchCard
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -119,6 +120,15 @@ class TestExcavate(unittest.TestCase):
     def test_unknown_language_raises(self):
         with self.assertRaises(Exception):
             excavate("print(1)", "cobol")
+
+    def test_non_string_source_raises_cleanly(self):
+        with self.assertRaises(Exception) as ctx:
+            excavate(None, "python")
+        self.assertIn("must be str", str(ctx.exception))
+        with self.assertRaises(TypeError):
+            encode_morse(None)
+        with self.assertRaises(TypeError):
+            encode_punchcards(None)
 
     def test_layer_aliases(self):
         self.assertEqual(normalize_layer("hex"), "machine")

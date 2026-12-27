@@ -32,6 +32,8 @@ SUPPORTED_CHARACTERS = "".join(sorted(MORSE_CODE))
 
 def encode_morse(text: str) -> str:
     """Encode *text* as Morse: ``SOS`` -> ``... --- ...``."""
+    if not isinstance(text, str):
+        raise TypeError(f"text must be str, got {type(text).__name__}")
     words = []
     for word in text.upper().split():
         codes = []
@@ -49,6 +51,8 @@ def encode_morse(text: str) -> str:
 
 def decode_morse(morse: str) -> str:
     """Decode Morse produced by :func:`encode_morse` back to text."""
+    if not isinstance(morse, str):
+        raise TypeError(f"morse must be str, got {type(morse).__name__}")
     words = []
     for word in morse.strip().split("/"):
         chars = []

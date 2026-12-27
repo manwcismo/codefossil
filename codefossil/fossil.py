@@ -130,6 +130,9 @@ def excavate(source: str, source_language: str = "python") -> FossilResult:
     """Dig *source* down through every layer.  Never raises for bad
     code -- failed layers carry ``error`` -- but raises
     ``ConversionError`` for an unknown *source_language*."""
+    if not isinstance(source, str):
+        raise ConversionError(
+            f"source code must be str, got {type(source).__name__}")
     src_lang = normalize_language(source_language)
     layers = _blank_layers()
     layers["source"].content = source

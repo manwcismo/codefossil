@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 
 from . import __version__
@@ -53,26 +54,55 @@ def _render_all(result) -> str:
     return "\n\n".join(blocks) + "\n"
 
 
+def _binary_source_text(raw: bytes) -> str:
+    """Raw machine-code bytes, or a hex-dump text file, as hex text."""
+    try:
+        text = raw.decode("ascii").strip()
+    except UnicodeDecodeError:
+        text = ""
+    if text and re.fullmatch(r"[0-9a-fA-F\s]+", text):
+        return text  # hex text file, not raw bytes
+    return raw.hex()
+
+
 def main(argv=None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.json and args.layer:
+        parser.error("--json and --layer cannot be used together")
 
     if args.input == "-":
-        source = sys.stdin.read()
         source_lang = args.source
         if not source_lang:
             parser.error("--from is required when reading from stdin")
+        if source_lang in ("binary", "bin"):
+            buffer = getattr(sys.stdin, "buffer", None)
+            raw = buffer.read() if buffer is not None \
+                else sys.stdin.read().encode("utf-8")
+            source = _binary_source_text(raw)
+        else:
+            try:
+                source = sys.stdin.read()
+            except UnicodeDecodeError:
+                print("error: stdin is not valid UTF-8 text",
+                      file=sys.stderr)
+                return 2
     else:
         try:
-            with open(args.input, encoding="utf-8") as fh:
-                source = fh.read()
-        except OSError as exc:
-            print(f"error: cannot read {args.input}: {exc.strerror}",
+            if args.input.lower().endswith((".bin", ".hex")) or \
+                    args.source in ("binary", "bin"):
+                with open(args.input, "rb") as fh:
+                    source = _binary_source_text(fh.read())
+            else:
+                with open(args.input, encoding="utf-8") as fh:
+                    source = fh.read()
+        except UnicodeDecodeError:
+            print(f"error: {args.input} is not UTF-8 text; pass "
+                  "--from binary for raw machine code",
                   file=sys.stderr)
             return 2
-        except UnicodeDecodeError:
-            print(f"error: {args.input} is not UTF-8 text; CodeFossil "
-                  "excavates source code, not raw binaries",
+        except OSError as exc:
+            print(f"error: cannot read {args.input}: {exc.strerror}",
                   file=sys.stderr)
             return 2
         source_lang = args.source or detect_language(args.input)

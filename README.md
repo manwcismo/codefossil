@@ -69,7 +69,14 @@ python3 -m codefossil examples/grade.py --json
 
 # 从 stdin 读
 echo 'print(1 + 2)' | python3 -m codefossil - --from python
+
+# 机器码也能作源：.bin 原始字节 / .hex 十六进制文本自动识别，
+# 或 --from binary 从 stdin 读原始字节
+python3 -m codefossil prog.bin --layer c
+python3 -m codefossil prog.hex --layer morse
 ```
+
+`--json` 与 `--layer` 不能同时用（同时给会报错退出码 2）。
 
 也可以安装成命令：`pip install .` 后直接 `codefossil file.c`。
 
